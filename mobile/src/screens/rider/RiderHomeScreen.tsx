@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Switch, Text, View } from "react-native";
 
+import { Banner } from "@/components/Banner";
 import { Button } from "@/components/Button";
 import { Screen } from "@/components/Screen";
 import { useApp } from "@/context/AppContext";
@@ -173,7 +174,7 @@ export const RiderHomeScreen = () => {
     setErrorMessage("");
     try {
       const response = await completeRide(incomingRide.id);
-      setIncomingRide(response.ride);
+      setIncomingRide(response.ride.status === "completed" ? null : response.ride);
       await loadHistory(true);
     } catch (error) {
       setErrorMessage(getApiErrorMessage(error, "Could not complete ride. Please try again."));
@@ -190,7 +191,7 @@ export const RiderHomeScreen = () => {
             <Text className="text-3xl font-bold text-white">Rider console</Text>
             <Text className="mt-2 text-base text-slate-300">{riderName}</Text>
           </View>
-          <Button title="Logout" onPress={() => setSession(null)} variant="ghost" />
+          <Button title="Logout" onPress={() => setSession(null)} variant="light" />
         </View>
         <View className="mt-5 flex-row gap-3">
           <View className="flex-1 rounded-2xl bg-white/10 p-4">
@@ -204,11 +205,7 @@ export const RiderHomeScreen = () => {
         </View>
       </View>
 
-      {errorMessage ? (
-        <View className="mb-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3">
-          <Text className="text-sm text-rose-700">{errorMessage}</Text>
-        </View>
-      ) : null}
+      <Banner message={errorMessage} variant="error" />
 
       <View className="mb-4 rounded-[28px] bg-white p-5 shadow-sm">
         <Text className="mb-3 text-lg font-semibold text-slate-900">Availability</Text>

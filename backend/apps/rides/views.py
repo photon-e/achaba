@@ -1,4 +1,5 @@
 from django.contrib.auth import get_user_model
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import generics, permissions, status
 from rest_framework.exceptions import PermissionDenied
@@ -80,7 +81,7 @@ class RideActionBaseView(APIView):
     def post(self, request):
         serializer = RideActionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        ride = generics.get_object_or_404(Ride, id=serializer.validated_data["ride_id"])
+        ride = get_object_or_404(Ride, id=serializer.validated_data["ride_id"])
         self.validate_actor(request.user, ride)
         if ride.status not in self.allowed_from_statuses:
             return Response(

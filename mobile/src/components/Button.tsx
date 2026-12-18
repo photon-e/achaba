@@ -5,7 +5,7 @@ interface ButtonProps {
   onPress: () => void;
   disabled?: boolean;
   loading?: boolean;
-  variant?: "primary" | "secondary" | "ghost";
+  variant?: "primary" | "secondary" | "ghost" | "light";
 }
 
 export const Button = ({
@@ -19,13 +19,15 @@ export const Button = ({
   const variantStyles = {
     primary: "bg-brand-600 shadow-sm",
     secondary: "bg-slate-900",
-    ghost: "bg-transparent border border-slate-200"
+    ghost: "bg-transparent border border-slate-200",
+    light: "bg-white/10 border border-white/25"
   } satisfies Record<NonNullable<ButtonProps["variant"]>, string>;
 
   const textStyles = {
     primary: "text-white",
     secondary: "text-white",
-    ghost: "text-slate-900"
+    ghost: "text-slate-900",
+    light: "text-white"
   } satisfies Record<NonNullable<ButtonProps["variant"]>, string>;
 
   return (
@@ -36,7 +38,7 @@ export const Button = ({
     >
       {loading ? (
         <View className="flex-row items-center justify-center gap-3">
-          <ActivityIndicator color={variant === "ghost" ? "#0f172a" : "#ffffff"} />
+          <ActivityIndicator color={variant === "ghost" ? "#0f172a" : "#ffffff"} size="small" />
           <Text className={`text-base font-semibold ${textStyles[variant]}`}>{title}</Text>
         </View>
       ) : (

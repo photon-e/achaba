@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
-import MapView, { Marker, Polyline } from "react-native-maps";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, Platform, Pressable, Text, View } from "react-native";
+import MapView, { MapPressEvent, Marker, Polyline } from "react-native-maps";
 
+import { Banner } from "@/components/Banner";
 import { Button } from "@/components/Button";
 import { Input } from "@/components/Input";
 import { Screen } from "@/components/Screen";
@@ -36,6 +37,7 @@ export const CustomerHomeScreen = () => {
   const [nearbyRiders, setNearbyRiders] = useState<NearbyRider[]>([]);
   const [errorMessage, setErrorMessage] = useState("");
   const [locationMessage, setLocationMessage] = useState("Checking your pickup location...");
+  const [pinTarget, setPinTarget] = useState<"pickup" | "destination">("pickup");
 
   const coordinateErrors = useMemo(
     () => ({
@@ -126,7 +128,16 @@ export const CustomerHomeScreen = () => {
     };
   }, [activeRide?.id, setActiveRide]);
 
-  const loadNearbyRiders = async (forceRefresh = false) => {
+  useEffect(() => {
+    if (activeRide?.status !== "completed") {
+      return undefined;
+    }
+
+    const timeout = setTimeout(() => setActiveRide(null), 5000);
+    return () => clearTimeout(timeout);
+  }, [activeRide?.status, setActiveRide]);
+
+  const loadNearbyRiders = useCallback(async (forceRefresh = false) => {
     if (hasCoordinateError) {
       return;
     }
@@ -141,11 +152,39 @@ export const CustomerHomeScreen = () => {
     } finally {
       setLoadingNearby(false);
     }
-  };
+  }, [hasCoordinateError, pickupLatitude, pickupLongitude]);
 
   useEffect(() => {
     loadNearbyRiders().catch(() => undefined);
-  }, [pickupLatitude, pickupLongitude, hasCoordinateError]);
+  }, [loadNearbyRiders]);
+
+  const refreshPickupLocation = async () => {
+    setLoadingLocation(true);
+    try {
+      const coords = await getCurrentCoordinates();
+      setPickupLat(coords.latitude.toFixed(5));
+      setPickupLng(coords.longitude.toFixed(5));
+      setLocationMessage("Pickup updated with your current location.");
+      setErrorMessage("");
+    } catch {
+      setLocationMessage("Could not detect location. Tap the map or enter coordinates manually.");
+    } finally {
+      setLoadingLocation(false);
+    }
+  };
+
+  const handleMapPress = (event: MapPressEvent) => {
+    const { latitude, longitude } = event.nativeEvent.coordinate;
+    if (pinTarget === "pickup") {
+      setPickupLat(latitude.toFixed(5));
+      setPickupLng(longitude.toFixed(5));
+      setLocationMessage("Pickup pin moved on the map.");
+    } else {
+      setDestinationLat(latitude.toFixed(5));
+      setDestinationLng(longitude.toFixed(5));
+      setLocationMessage("Destination pin moved on the map.");
+    }
+  };
 
   const mapRegion = useMemo(
     () => ({
@@ -188,7 +227,7 @@ export const CustomerHomeScreen = () => {
             <Text className="text-3xl font-bold text-white">Ready for your next ride?</Text>
             <Text className="mt-2 text-base leading-6 text-slate-300">{session?.user.phone_number}</Text>
           </View>
-          <Button title="Logout" onPress={() => setSession(null)} variant="ghost" />
+          <Button title="Logout" onPress={() => setSession(null)} variant="light" />
         </View>
         <View className="mt-5 flex-row flex-wrap gap-3">
           <View className="min-w-[110px] flex-1 rounded-2xl bg-white/10 p-4">
@@ -203,24 +242,55 @@ export const CustomerHomeScreen = () => {
       </View>
 
       <View className="mb-4 overflow-hidden rounded-[28px] bg-white shadow-sm">
-        <MapView style={{ height: 280 }} initialRegion={mapRegion} region={mapRegion}>
-          <Marker coordinate={{ latitude: pickupLatitude, longitude: pickupLongitude }} title="Pickup" />
-          <Marker
-            coordinate={{ latitude: destinationLatitude, longitude: destinationLongitude }}
-            title="Destination"
-            pinColor="green"
-          />
-          <Polyline
-            coordinates={[
-              { latitude: pickupLatitude, longitude: pickupLongitude },
-              { latitude: destinationLatitude, longitude: destinationLongitude }
-            ]}
-            strokeColor="#16a34a"
-            strokeWidth={4}
-          />
-        </MapView>
+        {Platform.OS === "web" ? (
+          <View className="h-[280px] items-center justify-center bg-brand-50 px-6">
+            <Text className="text-center text-base font-semibold text-slate-800">Route preview</Text>
+            <Text className="mt-2 text-center text-sm leading-6 text-slate-600">
+              Maps run on device builds. Use the coordinate tools below or open the app in Expo Go for the full map
+              experience.
+            </Text>
+          </View>
+        ) : (
+          <MapView style={{ height: 280 }} initialRegion={mapRegion} region={mapRegion} onPress={handleMapPress}>
+            <Marker coordinate={{ latitude: pickupLatitude, longitude: pickupLongitude }} title="Pickup" />
+            <Marker
+              coordinate={{ latitude: destinationLatitude, longitude: destinationLongitude }}
+              title="Destination"
+              pinColor="green"
+            />
+            <Polyline
+              coordinates={[
+                { latitude: pickupLatitude, longitude: pickupLongitude },
+                { latitude: destinationLatitude, longitude: destinationLongitude }
+              ]}
+              strokeColor="#16a34a"
+              strokeWidth={4}
+            />
+          </MapView>
+        )}
         <View className="border-t border-slate-100 px-4 py-3">
           <Text className="text-sm text-slate-500">{loadingLocation ? "Detecting your location..." : locationMessage}</Text>
+          <View className="mt-3 flex-row flex-wrap gap-2">
+            <Pressable
+              onPress={() => setPinTarget("pickup")}
+              className={`rounded-full px-3 py-1.5 ${pinTarget === "pickup" ? "bg-brand-600" : "bg-slate-100"}`}
+            >
+              <Text className={`text-xs font-semibold ${pinTarget === "pickup" ? "text-white" : "text-slate-700"}`}>
+                Edit pickup
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setPinTarget("destination")}
+              className={`rounded-full px-3 py-1.5 ${pinTarget === "destination" ? "bg-brand-600" : "bg-slate-100"}`}
+            >
+              <Text className={`text-xs font-semibold ${pinTarget === "destination" ? "text-white" : "text-slate-700"}`}>
+                Edit destination
+              </Text>
+            </Pressable>
+            <Pressable onPress={refreshPickupLocation} className="rounded-full bg-slate-100 px-3 py-1.5">
+              <Text className="text-xs font-semibold text-slate-700">Use GPS</Text>
+            </Pressable>
+          </View>
         </View>
       </View>
 
@@ -233,11 +303,7 @@ export const CustomerHomeScreen = () => {
           <Button title="Refresh riders" onPress={() => loadNearbyRiders(true)} loading={loadingNearby} variant="ghost" />
         </View>
 
-        {errorMessage ? (
-          <View className="mb-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3">
-            <Text className="text-sm text-rose-700">{errorMessage}</Text>
-          </View>
-        ) : null}
+        <Banner message={errorMessage} variant="error" />
 
         <Input
           label="Pickup latitude"
@@ -294,6 +360,9 @@ export const CustomerHomeScreen = () => {
             <Text className="mt-1 text-sm text-brand-700">Fare: ₦{activeRide.fare}</Text>
             <Text className="mt-1 text-sm text-brand-700">Distance: {activeRide.distance_km.toFixed(2)} km</Text>
             <Text className="mt-1 text-sm text-brand-700">Rider ID: {activeRide.rider?.id ?? "Searching..."}</Text>
+            {activeRide.status === "completed" ? (
+              <Text className="mt-2 text-sm font-medium text-brand-800">Ride completed. Thanks for riding with Achaba.</Text>
+            ) : null}
           </View>
         ) : null}
       </View>

@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Text, View } from "react-native";
 
+import { Banner } from "@/components/Banner";
 import { Button } from "@/components/Button";
 import { Input } from "@/components/Input";
 import { Screen } from "@/components/Screen";
@@ -83,23 +84,21 @@ export const LoginScreen = ({ navigation }: any) => {
 
         <View className="-mt-6 rounded-[32px] bg-white p-6 shadow-sm">
           <Text className="mb-2 text-2xl font-bold text-slate-900">Welcome back</Text>
-          <Text className="mb-6 text-base text-slate-600">
+          <Text className="mb-2 text-base text-slate-600">
             We will generate a mock OTP for local development and auto-fill it for you.
+          </Text>
+          <Text className="mb-6 text-sm text-slate-500">
+            After `seed_demo`: customer +2348011111111, rider +2348022222222.
           </Text>
 
           {isLocalApiBaseUrl() ? (
-            <View className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
-              <Text className="text-sm text-amber-800">
-                API base URL is set to {getApiBaseUrl()}. If you are testing on a physical phone, replace localhost or 127.0.0.1 with your computer's local network IP in `EXPO_PUBLIC_API_BASE_URL`.
-              </Text>
-            </View>
+            <Banner
+              variant="warning"
+              message={`API base URL is ${getApiBaseUrl()}. On a physical phone, set EXPO_PUBLIC_API_BASE_URL to your computer's LAN IP instead of localhost.`}
+            />
           ) : null}
 
-          {errorMessage ? (
-            <View className="mb-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3">
-              <Text className="text-sm text-rose-700">{errorMessage}</Text>
-            </View>
-          ) : null}
+          <Banner message={errorMessage} variant="error" />
 
           <Input
             label="Phone number"
@@ -120,11 +119,7 @@ export const LoginScreen = ({ navigation }: any) => {
             hint="Request a code first if you are signing in locally."
           />
 
-          {mockOtp ? (
-            <View className="mb-4 rounded-2xl border border-brand-200 bg-brand-50 px-4 py-3">
-              <Text className="text-sm font-medium text-brand-700">Mock OTP ready: {mockOtp}</Text>
-            </View>
-          ) : null}
+          <Banner variant="info" message={mockOtp ? `Mock OTP ready: ${mockOtp}` : ""} />
 
           <View className="gap-3">
             <Button

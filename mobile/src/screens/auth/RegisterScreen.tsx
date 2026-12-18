@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
+import { Banner } from "@/components/Banner";
 import { Button } from "@/components/Button";
 import { Input } from "@/components/Input";
 import { RoleBadge } from "@/components/RoleBadge";
@@ -69,17 +70,19 @@ export const RegisterScreen = ({ navigation }: any) => {
   return (
     <Screen>
       <View className="flex-1 justify-center">
-        <View className="rounded-[32px] bg-white p-6 shadow-sm">
-          <Text className="mb-2 text-3xl font-bold text-slate-900">Create account</Text>
-          <Text className="mb-6 text-base text-slate-600">
-            Join as a customer to book rides or as a rider to start receiving nearby requests.
+        <View className="rounded-[32px] bg-slate-900 p-7">
+          <Text className="text-sm font-semibold uppercase tracking-[3px] text-brand-200">Achaba</Text>
+          <Text className="mt-3 text-3xl font-bold text-white">Join the okada network.</Text>
+          <Text className="mt-3 text-base leading-6 text-slate-300">
+            Customers book rides in seconds. Riders get matched to nearby requests automatically.
           </Text>
+        </View>
 
-          {errorMessage ? (
-            <View className="mb-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3">
-              <Text className="text-sm text-rose-700">{errorMessage}</Text>
-            </View>
-          ) : null}
+        <View className="-mt-6 rounded-[32px] bg-white p-6 shadow-sm">
+          <Text className="mb-2 text-2xl font-bold text-slate-900">Create account</Text>
+          <Text className="mb-6 text-base text-slate-600">Choose your role to get started.</Text>
+
+          <Banner message={errorMessage} variant="error" />
 
           <View className="mb-5 flex-row gap-3">
             {(["customer", "rider"] as UserRole[]).map((nextRole) => (
@@ -90,7 +93,7 @@ export const RegisterScreen = ({ navigation }: any) => {
                   role === nextRole ? "border-brand-500 bg-brand-50" : "border-slate-200 bg-slate-50"
                 }`}
               >
-                <RoleBadge role={nextRole} />
+                <RoleBadge role={nextRole} active={role === nextRole} />
               </Pressable>
             ))}
           </View>
