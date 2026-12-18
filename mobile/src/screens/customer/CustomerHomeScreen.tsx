@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Platform, Pressable, Text, View } from "react-native";
-import MapView, { MapPressEvent, Marker, Polyline } from "react-native-maps";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 
 import { Banner } from "@/components/Banner";
 import { Button } from "@/components/Button";
 import { Input } from "@/components/Input";
+import { RideMap } from "@/components/RideMap";
 import { Screen } from "@/components/Screen";
 import { useApp } from "@/context/AppContext";
 import { subscribeToRideChannel } from "@/services/firebaseService";
@@ -173,8 +173,7 @@ export const CustomerHomeScreen = () => {
     }
   };
 
-  const handleMapPress = (event: MapPressEvent) => {
-    const { latitude, longitude } = event.nativeEvent.coordinate;
+  const handleMapPress = ({ latitude, longitude }: { latitude: number; longitude: number }) => {
     if (pinTarget === "pickup") {
       setPickupLat(latitude.toFixed(5));
       setPickupLng(longitude.toFixed(5));
@@ -242,32 +241,12 @@ export const CustomerHomeScreen = () => {
       </View>
 
       <View className="mb-4 overflow-hidden rounded-[28px] bg-white shadow-sm">
-        {Platform.OS === "web" ? (
-          <View className="h-[280px] items-center justify-center bg-brand-50 px-6">
-            <Text className="text-center text-base font-semibold text-slate-800">Route preview</Text>
-            <Text className="mt-2 text-center text-sm leading-6 text-slate-600">
-              Maps run on device builds. Use the coordinate tools below or open the app in Expo Go for the full map
-              experience.
-            </Text>
-          </View>
-        ) : (
-          <MapView style={{ height: 280 }} initialRegion={mapRegion} region={mapRegion} onPress={handleMapPress}>
-            <Marker coordinate={{ latitude: pickupLatitude, longitude: pickupLongitude }} title="Pickup" />
-            <Marker
-              coordinate={{ latitude: destinationLatitude, longitude: destinationLongitude }}
-              title="Destination"
-              pinColor="green"
-            />
-            <Polyline
-              coordinates={[
-                { latitude: pickupLatitude, longitude: pickupLongitude },
-                { latitude: destinationLatitude, longitude: destinationLongitude }
-              ]}
-              strokeColor="#16a34a"
-              strokeWidth={4}
-            />
-          </MapView>
-        )}
+        <RideMap
+          region={mapRegion}
+          pickup={{ latitude: pickupLatitude, longitude: pickupLongitude }}
+          destination={{ latitude: destinationLatitude, longitude: destinationLongitude }}
+          onPress={handleMapPress}
+        />
         <View className="border-t border-slate-100 px-4 py-3">
           <Text className="text-sm text-slate-500">{loadingLocation ? "Detecting your location..." : locationMessage}</Text>
           <View className="mt-3 flex-row flex-wrap gap-2">
