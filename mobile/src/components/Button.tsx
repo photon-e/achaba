@@ -17,9 +17,9 @@ export const Button = ({
 }: ButtonProps) => {
   const isDisabled = disabled || loading;
   const variantStyles = {
-    primary: "bg-brand-600 shadow-sm",
-    secondary: "bg-slate-900",
-    ghost: "bg-transparent border border-slate-200",
+    primary: "bg-brand-700 shadow-sm",
+    secondary: "bg-slate-800",
+    ghost: "bg-white border border-slate-300",
     light: "bg-white/10 border border-white/25"
   } satisfies Record<NonNullable<ButtonProps["variant"]>, string>;
 
@@ -34,7 +34,8 @@ export const Button = ({
     <Pressable
       onPress={onPress}
       disabled={isDisabled}
-      className={`rounded-2xl px-4 py-4 ${variantStyles[variant]} ${isDisabled ? "opacity-60" : ""}`}
+      accessibilityRole="button"
+      className={`min-h-12 rounded-xl px-4 py-3 ${variantStyles[variant]} ${isDisabled ? "opacity-60" : ""}`}
     >
       {loading ? (
         <View className="flex-row items-center justify-center gap-3">

@@ -6,7 +6,7 @@ interface InputProps {
   onChangeText: (value: string) => void;
   placeholder?: string;
   secureTextEntry?: boolean;
-  keyboardType?: "default" | "phone-pad" | "numeric";
+  keyboardType?: "default" | "phone-pad" | "numeric" | "email-address";
   error?: string;
   hint?: string;
   autoCapitalize?: "none" | "sentences" | "words" | "characters";
@@ -35,7 +35,8 @@ export const Input = ({
       keyboardType={keyboardType}
       autoCapitalize={autoCapitalize}
       editable={editable}
-      className={`rounded-2xl border px-4 py-4 text-base text-slate-900 ${
+      accessibilityLabel={label}
+      className={`min-h-12 rounded-xl border px-4 py-3 text-base text-slate-900 ${
         error ? "border-rose-400 bg-rose-50" : "border-slate-200 bg-white"
       } ${!editable ? "opacity-60" : ""}`}
       placeholderTextColor="#94a3b8"

@@ -11,9 +11,15 @@ import { subscribeToRideChannel } from "@/services/firebaseService";
 import { getApiErrorMessage } from "@/services/api";
 import { fetchNearbyRiders, NearbyRider, requestRide, watchRideHistory } from "@/services/rideService";
 import { getCurrentCoordinates } from "@/utils/location";
+import { NativeStackScreenProps } from "@react-navigation/native-stack";
+import { CustomerStackParamList } from "@/navigation/types";
+import { geocodeAddress, reverseGeocode } from "@/services/geocoding";
+import { AppMark } from "@/components/AppMark";
 
 const DEFAULT_PICKUP = { latitude: 6.5244, longitude: 3.3792 };
 const DEFAULT_DESTINATION = { latitude: 6.6018, longitude: 3.3515 };
+const DEFAULT_PICKUP_ADDRESS = "Lagos Island, Lagos, Nigeria";
+const DEFAULT_DESTINATION_ADDRESS = "Lekki Phase 1, Lagos, Nigeria";
 
 const parseCoordinate = (value: string, fallback: number) => {
   const parsed = Number(value);
@@ -25,12 +31,15 @@ const isValidCoordinate = (value: string, min: number, max: number) => {
   return Number.isFinite(parsed) && parsed >= min && parsed <= max;
 };
 
-export const CustomerHomeScreen = () => {
+export const CustomerHomeScreen = ({ navigation }: NativeStackScreenProps<CustomerStackParamList, "CustomerHome">) => {
   const { activeRide, session, setActiveRide, setSession } = useApp();
   const [pickupLat, setPickupLat] = useState(DEFAULT_PICKUP.latitude.toFixed(5));
   const [pickupLng, setPickupLng] = useState(DEFAULT_PICKUP.longitude.toFixed(5));
   const [destinationLat, setDestinationLat] = useState(DEFAULT_DESTINATION.latitude.toFixed(5));
   const [destinationLng, setDestinationLng] = useState(DEFAULT_DESTINATION.longitude.toFixed(5));
+  const [pickupAddress, setPickupAddress] = useState(DEFAULT_PICKUP_ADDRESS);
+  const [destinationAddress, setDestinationAddress] = useState(DEFAULT_DESTINATION_ADDRESS);
+  const [lookingUpAddress, setLookingUpAddress] = useState(false);
   const [requesting, setRequesting] = useState(false);
   const [loadingLocation, setLoadingLocation] = useState(true);
   const [loadingNearby, setLoadingNearby] = useState(false);
@@ -165,6 +174,7 @@ export const CustomerHomeScreen = () => {
       setPickupLat(coords.latitude.toFixed(5));
       setPickupLng(coords.longitude.toFixed(5));
       setLocationMessage("Pickup updated with your current location.");
+      try { setPickupAddress(await reverseGeocode(coords)); } catch { setPickupAddress("Current location"); }
       setErrorMessage("");
     } catch {
       setLocationMessage("Could not detect location. Tap the map or enter coordinates manually.");
@@ -173,14 +183,17 @@ export const CustomerHomeScreen = () => {
     }
   };
 
-  const handleMapPress = ({ latitude, longitude }: { latitude: number; longitude: number }) => {
+  const handleMapPress = async ({ latitude, longitude }: { latitude: number; longitude: number }) => {
+    const coordinate = { latitude, longitude };
     if (pinTarget === "pickup") {
       setPickupLat(latitude.toFixed(5));
       setPickupLng(longitude.toFixed(5));
+      try { setPickupAddress(await reverseGeocode(coordinate)); } catch { setPickupAddress("Pinned map location"); }
       setLocationMessage("Pickup pin moved on the map.");
     } else {
       setDestinationLat(latitude.toFixed(5));
       setDestinationLng(longitude.toFixed(5));
+      try { setDestinationAddress(await reverseGeocode(coordinate)); } catch { setDestinationAddress("Pinned map location"); }
       setLocationMessage("Destination pin moved on the map.");
     }
   };
@@ -196,14 +209,20 @@ export const CustomerHomeScreen = () => {
   );
 
   const handleRideRequest = async () => {
-    if (hasCoordinateError) {
-      setErrorMessage("Please enter valid pickup and destination coordinates.");
+    if (!pickupAddress.trim() || !destinationAddress.trim()) {
+      setErrorMessage("Enter both pickup and destination addresses.");
       return;
     }
 
     setRequesting(true);
     setErrorMessage("");
     try {
+      setLookingUpAddress(true);
+      const [pickupResult, destinationResult] = await Promise.all([geocodeAddress(pickupAddress), geocodeAddress(destinationAddress)]);
+      const { latitude: pickupLatitude, longitude: pickupLongitude } = pickupResult.coordinate;
+      const { latitude: destinationLatitude, longitude: destinationLongitude } = destinationResult.coordinate;
+      setPickupLat(pickupLatitude.toFixed(5)); setPickupLng(pickupLongitude.toFixed(5));
+      setDestinationLat(destinationLatitude.toFixed(5)); setDestinationLng(destinationLongitude.toFixed(5));
       const response = await requestRide({
         pickup_lat: pickupLatitude,
         pickup_lng: pickupLongitude,
@@ -211,36 +230,42 @@ export const CustomerHomeScreen = () => {
         destination_lng: destinationLongitude
       });
       setActiveRide(response.ride);
+      navigation.navigate("RideTracking");
     } catch (error) {
       setErrorMessage(getApiErrorMessage(error, "Request failed. Please confirm the coordinates and try again."));
     } finally {
+      setLookingUpAddress(false);
       setRequesting(false);
     }
   };
 
   return (
     <Screen>
-      <View className="mb-5 rounded-[32px] bg-slate-900 p-6">
+      <View className="mb-5 rounded-3xl bg-white p-5 shadow-sm">
         <View className="flex-row items-center justify-between">
-          <View className="flex-1 pr-4">
-            <Text className="text-3xl font-bold text-white">Ready for your next ride?</Text>
-            <Text className="mt-2 text-base leading-6 text-slate-300">{session?.user.phone_number}</Text>
+          <View className="flex-1 flex-row items-center pr-3">
+            <AppMark />
+            <View className="ml-3 flex-1">
+              <Text className="text-xs font-bold uppercase tracking-[2px] text-brand-700">ACHABA</Text>
+              <Text className="mt-1 text-xl font-bold text-slate-900">Where to?</Text>
+              <Text className="mt-0.5 text-sm text-slate-500">{session?.user.phone_number}</Text>
+            </View>
           </View>
-          <Button title="Logout" onPress={() => setSession(null)} variant="light" />
+          <Button title="Sign out" onPress={() => setSession(null)} variant="ghost" />
         </View>
-        <View className="mt-5 flex-row flex-wrap gap-3">
-          <View className="min-w-[110px] flex-1 rounded-2xl bg-white/10 p-4">
-            <Text className="text-sm text-slate-300">Nearby riders</Text>
-            <Text className="mt-1 text-2xl font-bold text-white">{nearbyRiders.length}</Text>
+        <View className="mt-4 flex-row gap-3">
+          <View className="flex-1 rounded-2xl bg-emerald-50 p-3">
+            <Text className="text-xs font-medium text-emerald-800">Riders nearby</Text>
+            <Text className="mt-1 text-xl font-bold text-emerald-900">{nearbyRiders.length}</Text>
           </View>
-          <View className="min-w-[110px] flex-1 rounded-2xl bg-white/10 p-4">
-            <Text className="text-sm text-slate-300">Ride status</Text>
-            <Text className="mt-1 text-lg font-bold capitalize text-white">{activeRide?.status ?? "idle"}</Text>
+          <View className="flex-1 rounded-2xl bg-slate-100 p-3">
+            <Text className="text-xs font-medium text-slate-600">Current trip</Text>
+            <Text className="mt-1 text-lg font-bold capitalize text-slate-900">{activeRide?.status ?? "None"}</Text>
           </View>
         </View>
       </View>
 
-      <View className="mb-4 overflow-hidden rounded-[28px] bg-white shadow-sm">
+      <View className="mb-4 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
         <RideMap
           region={mapRegion}
           pickup={{ latitude: pickupLatitude, longitude: pickupLongitude }}
@@ -273,46 +298,20 @@ export const CustomerHomeScreen = () => {
         </View>
       </View>
 
-      <View className="rounded-[28px] bg-white p-5 shadow-sm">
+      <View className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
         <View className="mb-4 flex-row items-center justify-between">
           <View>
-            <Text className="text-lg font-semibold text-slate-900">Request an okada</Text>
-            <Text className="mt-1 text-sm text-slate-500">Set pickup and destination coordinates, then send a request.</Text>
+            <Text className="text-lg font-bold text-slate-900">Book a ride</Text>
+          <Text className="mt-1 text-sm text-slate-500">Enter street addresses or tap the map to place each pin.</Text>
           </View>
           <Button title="Refresh riders" onPress={() => loadNearbyRiders(true)} loading={loadingNearby} variant="ghost" />
         </View>
 
         <Banner message={errorMessage} variant="error" />
 
-        <Input
-          label="Pickup latitude"
-          value={pickupLat}
-          onChangeText={setPickupLat}
-          keyboardType="numeric"
-          error={coordinateErrors.pickupLat}
-        />
-        <Input
-          label="Pickup longitude"
-          value={pickupLng}
-          onChangeText={setPickupLng}
-          keyboardType="numeric"
-          error={coordinateErrors.pickupLng}
-        />
-        <Input
-          label="Destination latitude"
-          value={destinationLat}
-          onChangeText={setDestinationLat}
-          keyboardType="numeric"
-          error={coordinateErrors.destinationLat}
-        />
-        <Input
-          label="Destination longitude"
-          value={destinationLng}
-          onChangeText={setDestinationLng}
-          keyboardType="numeric"
-          error={coordinateErrors.destinationLng}
-        />
-        <Button title="Request ride" onPress={handleRideRequest} loading={requesting} disabled={hasCoordinateError} />
+        <Input label="Pickup address" value={pickupAddress} onChangeText={setPickupAddress} placeholder="Street, landmark, or area" autoCapitalize="words" />
+        <Input label="Destination address" value={destinationAddress} onChangeText={setDestinationAddress} placeholder="Where are you going?" autoCapitalize="words" />
+        <Button title="Confirm addresses and request ride" onPress={handleRideRequest} loading={requesting || lookingUpAddress} />
 
         <View className="mt-5 rounded-2xl bg-slate-50 p-4">
           <View className="flex-row items-center justify-between">

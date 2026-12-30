@@ -3,7 +3,7 @@ from rest_framework import serializers
 
 from apps.accounts.serializers import RiderProfileSerializer, UserSerializer
 
-from .models import Ride
+from .models import Ride, RideMessage
 from .services import calculate_fare, haversine_distance_km
 
 
@@ -58,6 +58,16 @@ class RideRequestSerializer(serializers.ModelSerializer):
 
 class RideActionSerializer(serializers.Serializer):
     ride_id = serializers.IntegerField()
+
+
+class RideMessageSerializer(serializers.ModelSerializer):
+    sender_id = serializers.IntegerField(read_only=True)
+    sender_phone = serializers.CharField(source="sender.phone_number", read_only=True)
+
+    class Meta:
+        model = RideMessage
+        fields = ("id", "ride", "sender_id", "sender_phone", "body", "created_at")
+        read_only_fields = ("id", "sender_id", "sender_phone", "created_at")
 
 
 class NearbyRiderSerializer(serializers.Serializer):

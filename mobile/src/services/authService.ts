@@ -3,6 +3,9 @@ import { AuthSession } from "@/types";
 
 export interface RegisterPayload {
   phone_number: string;
+  first_name: string;
+  last_name: string;
+  email: string;
   role: "customer" | "rider";
   password: string;
   bike_number?: string;

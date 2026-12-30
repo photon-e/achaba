@@ -14,8 +14,12 @@ import { UserRole } from "@/types";
 export const RegisterScreen = ({ navigation }: any) => {
   const { setSession } = useApp();
   const [role, setRole] = useState<UserRole>("customer");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [email, setEmail] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [bikeNumber, setBikeNumber] = useState("");
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -36,6 +40,9 @@ export const RegisterScreen = ({ navigation }: any) => {
     return password.trim().length >= 6 ? "" : "Password must be at least 6 characters.";
   }, [password]);
 
+  const emailError = useMemo(() => !email || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ? "" : "Enter a valid email address.", [email]);
+  const confirmPasswordError = confirmPassword && confirmPassword !== password ? "Passwords do not match." : "";
+
   const bikeNumberError = useMemo(() => {
     if (role !== "rider" || !bikeNumber) {
       return "";
@@ -45,7 +52,7 @@ export const RegisterScreen = ({ navigation }: any) => {
   }, [bikeNumber, role]);
 
   const handleRegister = async () => {
-    if (!phoneNumber.trim() || !password.trim() || phoneError || passwordError || bikeNumberError) {
+    if (!firstName.trim() || !lastName.trim() || !email.trim() || !phoneNumber.trim() || !password || !confirmPassword || phoneError || passwordError || emailError || confirmPasswordError || (role === "rider" && !bikeNumber.trim())) {
       setErrorMessage("Please fix the highlighted fields before continuing.");
       return;
     }
@@ -55,7 +62,10 @@ export const RegisterScreen = ({ navigation }: any) => {
     try {
       const session = await register({
         phone_number: phoneNumber.trim(),
-        password: password.trim(),
+        first_name: firstName.trim(),
+        last_name: lastName.trim(),
+        email: email.trim().toLowerCase(),
+        password,
         role,
         bike_number: role === "rider" ? bikeNumber.trim() : undefined
       });
@@ -98,6 +108,10 @@ export const RegisterScreen = ({ navigation }: any) => {
             ))}
           </View>
 
+          <Input label="First name" value={firstName} onChangeText={setFirstName} placeholder="Your first name" autoCapitalize="words" />
+          <Input label="Last name" value={lastName} onChangeText={setLastName} placeholder="Your last name" autoCapitalize="words" />
+          <Input label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" error={emailError} />
+
           <Input
             label="Phone number"
             value={phoneNumber}
@@ -115,12 +129,14 @@ export const RegisterScreen = ({ navigation }: any) => {
             error={passwordError}
             hint="Local MVP accounts use standard password auth for quick testing."
           />
+          <Input label="Confirm password" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Enter password again" secureTextEntry error={confirmPasswordError} />
           {role === "rider" ? (
             <Input
               label="Bike number"
               value={bikeNumber}
               onChangeText={setBikeNumber}
               placeholder="ABC-123XY"
+              hint="Enter the registration number shown on your bike."
               error={bikeNumberError}
             />
           ) : null}
@@ -130,7 +146,7 @@ export const RegisterScreen = ({ navigation }: any) => {
               title={role === "rider" ? "Create rider account" : "Create customer account"}
               onPress={handleRegister}
               loading={loading}
-              disabled={Boolean(phoneError) || Boolean(passwordError) || Boolean(bikeNumberError)}
+              disabled={Boolean(phoneError) || Boolean(passwordError) || Boolean(emailError) || Boolean(confirmPasswordError) || Boolean(bikeNumberError)}
             />
             <Button title="Back to login" onPress={() => navigation.goBack()} variant="ghost" disabled={loading} />
           </View>

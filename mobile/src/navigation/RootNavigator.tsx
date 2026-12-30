@@ -7,8 +7,12 @@ import { LoginScreen } from "@/screens/auth/LoginScreen";
 import { RegisterScreen } from "@/screens/auth/RegisterScreen";
 import { CustomerHomeScreen } from "@/screens/customer/CustomerHomeScreen";
 import { RiderHomeScreen } from "@/screens/rider/RiderHomeScreen";
+import { RideTrackingScreen } from "@/screens/customer/RideTrackingScreen";
+import { AuthStackParamList, CustomerStackParamList, RiderStackParamList } from "@/navigation/types";
 
-const Stack = createNativeStackNavigator();
+const AuthStack = createNativeStackNavigator<AuthStackParamList>();
+const CustomerStack = createNativeStackNavigator<CustomerStackParamList>();
+const RiderStack = createNativeStackNavigator<RiderStackParamList>();
 
 export const RootNavigator = () => {
   const { loading, session } = useApp();
@@ -23,18 +27,21 @@ export const RootNavigator = () => {
 
   return (
     <NavigationContainer>
-      <Stack.Navigator screenOptions={{ headerShown: false }}>
-        {!session ? (
-          <>
-            <Stack.Screen name="Login" component={LoginScreen} />
-            <Stack.Screen name="Register" component={RegisterScreen} />
-          </>
-        ) : session.user.role === "rider" ? (
-          <Stack.Screen name="RiderHome" component={RiderHomeScreen} />
-        ) : (
-          <Stack.Screen name="CustomerHome" component={CustomerHomeScreen} />
-        )}
-      </Stack.Navigator>
+      {session ? session.user.role === "rider" ? (
+        <RiderStack.Navigator screenOptions={{ headerShown: false }}>
+          <RiderStack.Screen name="RiderHome" component={RiderHomeScreen} />
+        </RiderStack.Navigator>
+      ) : (
+        <CustomerStack.Navigator screenOptions={{ headerShown: false }}>
+          <CustomerStack.Screen name="CustomerHome" component={CustomerHomeScreen} />
+          <CustomerStack.Screen name="RideTracking" component={RideTrackingScreen} options={{ title: "Your ride" }} />
+        </CustomerStack.Navigator>
+      ) : (
+        <AuthStack.Navigator screenOptions={{ headerShown: false }}>
+          <AuthStack.Screen name="Login" component={LoginScreen} />
+          <AuthStack.Screen name="Register" component={RegisterScreen} />
+        </AuthStack.Navigator>
+      )}
     </NavigationContainer>
   );
 };

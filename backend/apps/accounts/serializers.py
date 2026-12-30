@@ -18,16 +18,29 @@ class UserSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ("id", "phone_number", "role", "rider_profile")
+        fields = ("id", "phone_number", "first_name", "last_name", "email", "role", "rider_profile")
 
 
 class RegisterSerializer(serializers.ModelSerializer):
-    bike_number = serializers.CharField(required=False, allow_blank=True)
+    bike_number = serializers.CharField(required=False, allow_blank=True, max_length=30)
 
     class Meta:
         model = User
-        fields = ("phone_number", "role", "password", "bike_number")
+        fields = ("phone_number", "first_name", "last_name", "email", "role", "password", "bike_number")
         extra_kwargs = {"password": {"write_only": True}}
+
+    def validate_phone_number(self, value):
+        value = value.strip()
+        if not value.startswith("+") or not value[1:].isdigit() or not 10 <= len(value[1:]) <= 15:
+            raise serializers.ValidationError("Enter a valid phone number with country code, such as +2348012345678.")
+        if User.objects.filter(phone_number=value).exists():
+            raise serializers.ValidationError("An account with this phone number already exists.")
+        return value
+
+    def validate(self, attrs):
+        if attrs.get("role") == User.Role.RIDER and not attrs.get("bike_number", "").strip():
+            raise serializers.ValidationError({"bike_number": "Bike registration number is required for rider accounts."})
+        return attrs
 
     def create(self, validated_data):
         bike_number = validated_data.pop("bike_number", "")
@@ -36,7 +49,7 @@ class RegisterSerializer(serializers.ModelSerializer):
         if user.role == User.Role.RIDER:
             RiderProfile.objects.create(
                 user=user,
-                bike_number=bike_number or f"OKD-{user.id:04d}",
+                bike_number=bike_number.strip(),
                 phone=user.phone_number,
             )
         return user

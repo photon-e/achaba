@@ -5,6 +5,9 @@ from .views import (
     RideAcceptView,
     RideCompleteView,
     RideHistoryView,
+    RideMessagesView,
+    RideShareView,
+    PublicRideShareView,
     RideRequestView,
     RideStartView,
 )
@@ -17,4 +20,7 @@ urlpatterns = [
     path("start/", RideStartView.as_view(), name="ride-start"),
     path("complete/", RideCompleteView.as_view(), name="ride-complete"),
     path("history/", RideHistoryView.as_view(), name="ride-history"),
+    path("<int:ride_id>/messages/", RideMessagesView.as_view(), name="ride-messages"),
+    path("<int:ride_id>/share/", RideShareView.as_view(), name="ride-share"),
+    path("shared/<uuid:token>/", PublicRideShareView.as_view(), name="public-ride-share"),
 ]

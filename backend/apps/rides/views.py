@@ -1,7 +1,7 @@
 from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from rest_framework import generics, permissions, status
+from rest_framework import generics, permissions, serializers, status
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -9,8 +9,8 @@ from rest_framework.views import APIView
 from apps.accounts.models import RiderProfile
 
 from .firebase import publish_ride_update
-from .models import Ride
-from .serializers import NearbyRiderSerializer, RideActionSerializer, RideRequestSerializer, RideSerializer
+from .models import Ride, RideMessage, RideShare
+from .serializers import NearbyRiderSerializer, RideActionSerializer, RideMessageSerializer, RideRequestSerializer, RideSerializer
 from .services import find_nearest_riders
 
 
@@ -144,3 +144,60 @@ class RideHistoryView(generics.ListAPIView):
         if user.role == User.Role.RIDER:
             return Ride.objects.filter(rider=user)
         return Ride.objects.filter(user=user)
+
+
+class RideMessagesView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_ride(self, request, ride_id):
+        ride = get_object_or_404(Ride, id=ride_id)
+        if request.user != ride.user and request.user != ride.rider:
+            raise PermissionDenied("Only ride participants can access messages")
+        return ride
+
+    def get(self, request, ride_id):
+        ride = self.get_ride(request, ride_id)
+        return Response(RideMessageSerializer(ride.messages.select_related("sender"), many=True).data)
+
+    def post(self, request, ride_id):
+        ride = self.get_ride(request, ride_id)
+        serializer = RideMessageSerializer(data={**request.data, "ride": ride.id})
+        serializer.is_valid(raise_exception=True)
+        message = serializer.save(sender=request.user, ride=ride)
+        return Response(RideMessageSerializer(message).data, status=status.HTTP_201_CREATED)
+
+
+class RideShareView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, ride_id):
+        ride = get_object_or_404(Ride, id=ride_id)
+        if request.user != ride.user and request.user != ride.rider:
+            raise PermissionDenied("Only ride participants can share this trip")
+        share = ride.shares.filter(created_by=request.user, revoked_at__isnull=True).first()
+        if share is None:
+            share = RideShare.objects.create(ride=ride, created_by=request.user)
+        return Response({"token": str(share.token)})
+
+    def delete(self, request, ride_id):
+        ride = get_object_or_404(Ride, id=ride_id)
+        if request.user != ride.user and request.user != ride.rider:
+            raise PermissionDenied("Only ride participants can revoke this trip share")
+        ride.shares.filter(created_by=request.user, revoked_at__isnull=True).update(revoked_at=timezone.now())
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class PublicRideShareView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request, token):
+        share = get_object_or_404(RideShare.objects.select_related("ride", "ride__rider__rider_profile"), token=token, revoked_at__isnull=True)
+        ride = share.ride
+        return Response({
+            "ride_id": ride.id, "status": ride.status, "fare": ride.fare,
+            "distance_km": ride.distance_km,
+            "pickup": {"latitude": ride.pickup_lat, "longitude": ride.pickup_lng},
+            "destination": {"latitude": ride.destination_lat, "longitude": ride.destination_lng},
+            "rider": ({"phone_number": ride.rider.phone_number, "bike_number": ride.rider.rider_profile.bike_number} if ride.rider else None),
+            "updated_at": ride.updated_at,
+        })

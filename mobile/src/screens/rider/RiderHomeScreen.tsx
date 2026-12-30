@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Switch, Text, View } from "react-native";
+import { ActivityIndicator, Linking, Switch, Text, View } from "react-native";
 
 import { Banner } from "@/components/Banner";
 import { Button } from "@/components/Button";
@@ -11,6 +11,8 @@ import { getApiErrorMessage } from "@/services/api";
 import { acceptRide, completeRide, rideHistory, startRide, watchRideHistory } from "@/services/rideService";
 import { Ride } from "@/types";
 import { getCurrentCoordinates } from "@/utils/location";
+import { RideMap } from "@/components/RideMap";
+import { AppMark } from "@/components/AppMark";
 
 const ACTIVE_RIDE_STATUSES: Ride["status"][] = ["requested", "accepted", "ongoing"];
 
@@ -29,6 +31,7 @@ export const RiderHomeScreen = () => {
   const [errorMessage, setErrorMessage] = useState("");
 
   const riderName = session?.user.phone_number ?? "Rider";
+  const customerPhone = incomingRide?.user?.phone_number;
   const completedRides = useMemo(
     () => history.filter((ride) => ride.status === "completed").length,
     [history]
@@ -185,30 +188,34 @@ export const RiderHomeScreen = () => {
 
   return (
     <Screen>
-      <View className="mb-5 rounded-[32px] bg-slate-900 p-6">
+      <View className="mb-5 rounded-3xl bg-white p-5 shadow-sm">
         <View className="flex-row items-center justify-between">
-          <View className="flex-1 pr-4">
-            <Text className="text-3xl font-bold text-white">Rider console</Text>
-            <Text className="mt-2 text-base text-slate-300">{riderName}</Text>
+          <View className="flex-1 flex-row items-center pr-3">
+            <AppMark />
+            <View className="ml-3 flex-1">
+              <Text className="text-xs font-bold uppercase tracking-[2px] text-brand-700">RIDER PARTNER</Text>
+              <Text className="mt-1 text-xl font-bold text-slate-900">Good day</Text>
+              <Text className="mt-0.5 text-sm text-slate-500">{riderName}</Text>
+            </View>
           </View>
-          <Button title="Logout" onPress={() => setSession(null)} variant="light" />
+          <Button title="Sign out" onPress={() => setSession(null)} variant="ghost" />
         </View>
-        <View className="mt-5 flex-row gap-3">
-          <View className="flex-1 rounded-2xl bg-white/10 p-4">
-            <Text className="text-sm text-slate-300">Availability</Text>
-            <Text className="mt-1 text-xl font-bold text-white">{isOnline ? "Online" : "Offline"}</Text>
+        <View className="mt-4 flex-row gap-3">
+          <View className="flex-1 rounded-2xl bg-emerald-50 p-3">
+            <Text className="text-xs font-medium text-emerald-800">Availability</Text>
+            <Text className="mt-1 text-lg font-bold text-emerald-900">{isOnline ? "Online" : "Offline"}</Text>
           </View>
-          <View className="flex-1 rounded-2xl bg-white/10 p-4">
-            <Text className="text-sm text-slate-300">Completed rides</Text>
-            <Text className="mt-1 text-xl font-bold text-white">{completedRides}</Text>
+          <View className="flex-1 rounded-2xl bg-slate-100 p-3">
+            <Text className="text-xs font-medium text-slate-600">Completed trips</Text>
+            <Text className="mt-1 text-lg font-bold text-slate-900">{completedRides}</Text>
           </View>
         </View>
       </View>
 
       <Banner message={errorMessage} variant="error" />
 
-      <View className="mb-4 rounded-[28px] bg-white p-5 shadow-sm">
-        <Text className="mb-3 text-lg font-semibold text-slate-900">Availability</Text>
+      <View className="mb-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+        <Text className="mb-3 text-lg font-bold text-slate-900">Ride availability</Text>
         <View className="flex-row items-center justify-between gap-4">
           <View className="flex-1">
             <Text className="text-base text-slate-700">Go online to receive requests</Text>
@@ -220,16 +227,32 @@ export const RiderHomeScreen = () => {
         </View>
       </View>
 
-      <View className="mb-4 rounded-[28px] bg-white p-5 shadow-sm">
-        <Text className="mb-4 text-lg font-semibold text-slate-900">Incoming ride request</Text>
+      <View className="mb-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+        <Text className="mb-4 text-lg font-bold text-slate-900">Current trip</Text>
         {incomingRide ? (
           <>
-            <View className="rounded-2xl bg-slate-50 p-4">
-              <Text className="text-sm text-slate-600">Ride ID: {incomingRide.id}</Text>
-              <Text className="mt-1 text-sm capitalize text-slate-600">Status: {incomingRide.status}</Text>
-              <Text className="mt-1 text-sm text-slate-600">Fare: ₦{incomingRide.fare}</Text>
-              <Text className="mt-1 text-sm text-slate-600">Distance: {incomingRide.distance_km.toFixed(2)} km</Text>
+            <View className="mb-4 overflow-hidden rounded-2xl">
+              <RideMap
+                region={{ latitude: incomingRide.pickup_lat, longitude: incomingRide.pickup_lng, latitudeDelta: 0.08, longitudeDelta: 0.08 }}
+                pickup={{ latitude: incomingRide.pickup_lat, longitude: incomingRide.pickup_lng }}
+                destination={{ latitude: incomingRide.destination_lat, longitude: incomingRide.destination_lng }}
+                onPress={() => undefined}
+              />
             </View>
+            <View className="rounded-2xl bg-slate-50 p-4">
+              <Text className="text-xs font-semibold uppercase tracking-widest text-brand-700">Ride #{incomingRide.id}</Text>
+              <Text className="mt-1 text-xl font-bold capitalize text-slate-900">{incomingRide.status}</Text>
+              <Text className="mt-3 text-sm text-slate-700">Pickup · {incomingRide.pickup_lat.toFixed(5)}, {incomingRide.pickup_lng.toFixed(5)}</Text>
+              <Text className="mt-1 text-sm text-slate-700">Drop-off · {incomingRide.destination_lat.toFixed(5)}, {incomingRide.destination_lng.toFixed(5)}</Text>
+              <Text className="mt-3 text-sm font-medium text-slate-800">₦{incomingRide.fare} · {incomingRide.distance_km.toFixed(2)} km</Text>
+              {incomingRide.user ? <Text className="mt-1 text-sm text-slate-600">Customer · {incomingRide.user.phone_number}</Text> : null}
+            </View>
+            {customerPhone && incomingRide.status !== "requested" ? (
+              <View className="mt-3 flex-row gap-3">
+                <View className="flex-1"><Button title="Call customer" variant="ghost" onPress={() => Linking.openURL(`tel:${customerPhone}`)} /></View>
+                <View className="flex-1"><Button title="Text customer" variant="ghost" onPress={() => Linking.openURL(`sms:${customerPhone}`)} /></View>
+              </View>
+            ) : null}
             <View className="mt-4 gap-3">
               {incomingRide.status === "requested" ? (
                 <Button title="Accept ride" onPress={handleAcceptRide} loading={busy} />
@@ -252,7 +275,7 @@ export const RiderHomeScreen = () => {
         )}
       </View>
 
-      <View className="rounded-[28px] bg-white p-5 shadow-sm">
+      <View className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
         <View className="mb-4 flex-row items-center justify-between">
           <Text className="text-lg font-semibold text-slate-900">Ride history</Text>
           <Button title="Refresh" onPress={() => loadHistory(true)} variant="ghost" disabled={busy} />

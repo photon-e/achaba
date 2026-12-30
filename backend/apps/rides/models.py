@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.db import models
+import uuid
 
 
 class Ride(models.Model):
@@ -37,3 +38,21 @@ class Ride(models.Model):
 
     def __str__(self) -> str:
         return f"Ride<{self.id}> {self.status}"
+
+
+class RideMessage(models.Model):
+    ride = models.ForeignKey(Ride, on_delete=models.CASCADE, related_name="messages")
+    sender = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="ride_messages")
+    body = models.CharField(max_length=2000)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at", "id")
+
+
+class RideShare(models.Model):
+    ride = models.ForeignKey(Ride, on_delete=models.CASCADE, related_name="shares")
+    token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    created_at = models.DateTimeField(auto_now_add=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
