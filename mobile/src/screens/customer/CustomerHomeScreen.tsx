@@ -9,7 +9,7 @@ import { Screen } from "@/components/Screen";
 import { useApp } from "@/context/AppContext";
 import { subscribeToRideChannel } from "@/services/firebaseService";
 import { getApiErrorMessage } from "@/services/api";
-import { fetchNearbyRiders, NearbyRider, requestRide, watchRideHistory } from "@/services/rideService";
+import { estimateRide, fetchNearbyRiders, NearbyRider, requestRide, RideEstimate, watchRideHistory } from "@/services/rideService";
 import { getCurrentCoordinates } from "@/utils/location";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { CustomerStackParamList } from "@/navigation/types";
@@ -40,6 +40,7 @@ export const CustomerHomeScreen = ({ navigation }: NativeStackScreenProps<Custom
   const [pickupAddress, setPickupAddress] = useState(DEFAULT_PICKUP_ADDRESS);
   const [destinationAddress, setDestinationAddress] = useState(DEFAULT_DESTINATION_ADDRESS);
   const [lookingUpAddress, setLookingUpAddress] = useState(false);
+  const [estimate, setEstimate] = useState<RideEstimate | null>(null);
   const [requesting, setRequesting] = useState(false);
   const [loadingLocation, setLoadingLocation] = useState(true);
   const [loadingNearby, setLoadingNearby] = useState(false);
@@ -239,33 +240,48 @@ export const CustomerHomeScreen = ({ navigation }: NativeStackScreenProps<Custom
     }
   };
 
+  const handleEstimate = async () => {
+    if (!pickupAddress.trim() || !destinationAddress.trim()) { setErrorMessage("Enter both addresses to see an estimate."); return; }
+    setLookingUpAddress(true); setErrorMessage("");
+    try {
+      const [pickup, destination] = await Promise.all([geocodeAddress(pickupAddress), geocodeAddress(destinationAddress)]);
+      const result = await estimateRide({ pickup_lat: pickup.coordinate.latitude, pickup_lng: pickup.coordinate.longitude, destination_lat: destination.coordinate.latitude, destination_lng: destination.coordinate.longitude });
+      setEstimate(result);
+      setPickupLat(pickup.coordinate.latitude.toFixed(5)); setPickupLng(pickup.coordinate.longitude.toFixed(5));
+      setDestinationLat(destination.coordinate.latitude.toFixed(5)); setDestinationLng(destination.coordinate.longitude.toFixed(5));
+    } catch (error) { setEstimate(null); setErrorMessage(getApiErrorMessage(error, "Could not estimate this route.")); }
+    finally { setLookingUpAddress(false); }
+  };
+
   return (
     <Screen>
-      <View className="mb-5 rounded-3xl bg-white p-5 shadow-sm">
+      <View className="mb-5 flex-row items-center justify-between px-1">
         <View className="flex-row items-center justify-between">
           <View className="flex-1 flex-row items-center pr-3">
             <AppMark />
             <View className="ml-3 flex-1">
               <Text className="text-xs font-bold uppercase tracking-[2px] text-brand-700">ACHABA</Text>
-              <Text className="mt-1 text-xl font-bold text-slate-900">Where to?</Text>
-              <Text className="mt-0.5 text-sm text-slate-500">{session?.user.phone_number}</Text>
+              <Text className="mt-1 text-xl font-bold text-slate-900">Hi{session?.user.first_name ? `, ${session.user.first_name}` : " there"}</Text>
+              <Text className="mt-0.5 text-sm text-slate-500">Where would you like to go?</Text>
             </View>
           </View>
-          <Button title="Sign out" onPress={() => setSession(null)} variant="ghost" />
-        </View>
-        <View className="mt-4 flex-row gap-3">
-          <View className="flex-1 rounded-2xl bg-emerald-50 p-3">
-            <Text className="text-xs font-medium text-emerald-800">Riders nearby</Text>
-            <Text className="mt-1 text-xl font-bold text-emerald-900">{nearbyRiders.length}</Text>
-          </View>
-          <View className="flex-1 rounded-2xl bg-slate-100 p-3">
-            <Text className="text-xs font-medium text-slate-600">Current trip</Text>
-            <Text className="mt-1 text-lg font-bold capitalize text-slate-900">{activeRide?.status ?? "None"}</Text>
-          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel="Sign out" onPress={() => setSession(null)} className="rounded-full bg-white px-3 py-2"><Text className="text-sm font-semibold text-slate-600">Sign out</Text></Pressable>
         </View>
       </View>
 
+      <View className="mb-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+        <Text className="mb-1 text-xl font-bold text-slate-900">Plan your ride</Text>
+        <Text className="mb-4 text-sm text-slate-500">Add your pickup and destination to see the route.</Text>
+        <Input label="Pickup" value={pickupAddress} onChangeText={(value) => { setPickupAddress(value); setEstimate(null); }} placeholder="Choose pickup address" autoCapitalize="words" />
+        <Input label="Destination" value={destinationAddress} onChangeText={(value) => { setDestinationAddress(value); setEstimate(null); }} placeholder="Where are you going?" autoCapitalize="words" />
+        {estimate ? <View className="mb-3 rounded-2xl bg-emerald-50 p-4"><Text className="text-xs font-bold uppercase tracking-wider text-emerald-800">Trip estimate</Text><View className="mt-2 flex-row justify-between"><View><Text className="text-xs text-emerald-800">Estimated fare</Text><Text className="text-xl font-bold text-emerald-950">₦{Number(estimate.fare).toLocaleString("en-NG", { maximumFractionDigits: 0 })}</Text></View><View><Text className="text-xs text-emerald-800">Distance · ETA</Text><Text className="text-base font-bold text-emerald-950">{estimate.distance_km} km · ~{estimate.eta_minutes} min</Text></View></View><Text className="mt-2 text-xs text-emerald-800">ETA is an estimate based on typical urban speed.</Text></View> : null}
+        {estimate ? <Button title="Confirm and find a rider" onPress={handleRideRequest} loading={requesting || lookingUpAddress} /> : <Button title="See fare estimate" onPress={handleEstimate} loading={lookingUpAddress} />}
+        <View className="mt-3"><Button title="View ride history" variant="ghost" onPress={() => navigation.navigate("RideHistory")} /></View>
+        <Banner message={errorMessage} variant="error" />
+      </View>
+
       <View className="mb-4 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+        <View className="px-4 pb-2 pt-4"><Text className="text-base font-bold text-slate-900">Route preview</Text><Text className="mt-1 text-xs text-slate-500">Tap a pin option below, then tap the map to adjust it.</Text></View>
         <RideMap
           region={mapRegion}
           pickup={{ latitude: pickupLatitude, longitude: pickupLongitude }}
@@ -273,7 +289,7 @@ export const CustomerHomeScreen = ({ navigation }: NativeStackScreenProps<Custom
           onPress={handleMapPress}
         />
         <View className="border-t border-slate-100 px-4 py-3">
-          <Text className="text-sm text-slate-500">{loadingLocation ? "Detecting your location..." : locationMessage}</Text>
+          <Text className="mt-1 text-sm text-slate-600">{loadingLocation ? "Detecting your location..." : locationMessage}</Text>
           <View className="mt-3 flex-row flex-wrap gap-2">
             <Pressable
               onPress={() => setPinTarget("pickup")}
@@ -299,24 +315,10 @@ export const CustomerHomeScreen = ({ navigation }: NativeStackScreenProps<Custom
       </View>
 
       <View className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-        <View className="mb-4 flex-row items-center justify-between">
-          <View>
-            <Text className="text-lg font-bold text-slate-900">Book a ride</Text>
-          <Text className="mt-1 text-sm text-slate-500">Enter street addresses or tap the map to place each pin.</Text>
-          </View>
-          <Button title="Refresh riders" onPress={() => loadNearbyRiders(true)} loading={loadingNearby} variant="ghost" />
-        </View>
-
-        <Banner message={errorMessage} variant="error" />
-
-        <Input label="Pickup address" value={pickupAddress} onChangeText={setPickupAddress} placeholder="Street, landmark, or area" autoCapitalize="words" />
-        <Input label="Destination address" value={destinationAddress} onChangeText={setDestinationAddress} placeholder="Where are you going?" autoCapitalize="words" />
-        <Button title="Confirm addresses and request ride" onPress={handleRideRequest} loading={requesting || lookingUpAddress} />
-
         <View className="mt-5 rounded-2xl bg-slate-50 p-4">
           <View className="flex-row items-center justify-between">
-            <Text className="text-base font-semibold text-slate-900">Nearby riders preview</Text>
-            {loadingNearby ? <ActivityIndicator color="#15803d" /> : null}
+            <Text className="text-base font-bold text-slate-900">Riders near you</Text>
+            <Pressable accessibilityRole="button" onPress={() => loadNearbyRiders(true)} className="rounded-xl bg-white px-3 py-2"><Text className="text-xs font-bold text-emerald-800">Refresh</Text></Pressable>
           </View>
           {nearbyRiders.length === 0 ? (
             <Text className="mt-3 text-sm text-slate-500">No riders detected yet. Try refreshing after riders go online.</Text>

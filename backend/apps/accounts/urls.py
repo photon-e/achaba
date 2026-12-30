@@ -1,6 +1,6 @@
 from django.urls import path
 
-from .views import MeView, OTPRequestView, OTPVerifyView, RegisterView, ToggleRiderStatusView
+from .views import MeView, OTPRequestView, OTPVerifyView, PushTokenView, RegisterView, RiderDocumentsView, ToggleRiderStatusView
 
 
 urlpatterns = [
@@ -9,4 +9,6 @@ urlpatterns = [
     path("otp/verify/", OTPVerifyView.as_view(), name="otp-verify"),
     path("me/", MeView.as_view(), name="me"),
     path("rider/toggle-status/", ToggleRiderStatusView.as_view(), name="toggle-rider-status"),
+    path("rider/documents/", RiderDocumentsView.as_view(), name="rider-documents"),
+    path("push-token/", PushTokenView.as_view(), name="push-token"),
 ]

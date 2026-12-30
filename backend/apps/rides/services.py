@@ -21,7 +21,7 @@ def calculate_fare(distance_km: float) -> float:
 
 
 def find_nearest_riders(lat: float, lng: float, limit: int = 5):
-    riders = RiderProfile.objects.filter(is_online=True).select_related("user")
+    riders = RiderProfile.objects.filter(is_online=True, is_verified=True).select_related("user")
     ranked = []
     for rider in riders:
         distance = haversine_distance_km(lat, lng, rider.current_lat, rider.current_lng)

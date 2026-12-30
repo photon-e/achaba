@@ -8,6 +8,8 @@ export type AuthStackParamList = {
 export type CustomerStackParamList = {
   CustomerHome: undefined;
   RideTracking: undefined;
+  RideChat: { rideId: number };
+  RideHistory: undefined;
 };
 
 export type RiderStackParamList = {

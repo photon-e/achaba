@@ -20,6 +20,17 @@ export interface RequestRidePayload {
   destination_lng: number;
 }
 
+export interface RideMessage {
+  id: number; ride: number; sender_id: number; sender_phone: string; body: string; created_at: string;
+}
+
+export const createRideShare = async (rideId: number) => (await api.post(`/rides/${rideId}/share/`)).data as { token: string };
+export const fetchRideMessages = async (rideId: number) => (await api.get(`/rides/${rideId}/messages/`)).data as RideMessage[];
+export const sendRideMessage = async (rideId: number, body: string) => (await api.post(`/rides/${rideId}/messages/`, { body })).data as RideMessage;
+export const rateRide = async (rideId: number, rating: number) => (await api.post(`/rides/${rideId}/rating/`, { rating })).data as Ride;
+export const cancelRide = async (rideId: number, reason: string) => (await api.post(`/rides/${rideId}/cancel/`, { reason })).data as { ride: Ride };
+export const confirmCashPayment = async (rideId: number) => (await api.post(`/rides/${rideId}/payment/confirm-cash/`)).data as Ride;
+
 const nearbyCache = new Map<string, { timestamp: number; data: NearbyRider[] }>();
 const nearbyInFlight = new Map<string, Promise<NearbyRider[]>>();
 const historyCache = new Map<string, { timestamp: number; data: Ride[] }>();
@@ -85,6 +96,9 @@ export const requestRide = async (payload: RequestRidePayload) => {
   invalidateRideCaches();
   return response.data as { ride: Ride; auto_assigned_rider_id: number | null };
 };
+
+export interface RideEstimate { distance_km: number; fare: string; eta_minutes: number; }
+export const estimateRide = async (payload: RequestRidePayload) => (await api.post("/rides/estimate/", payload)).data as RideEstimate;
 
 export const acceptRide = async (ride_id: number) => {
   const response = await api.post("/rides/accept/", { ride_id });

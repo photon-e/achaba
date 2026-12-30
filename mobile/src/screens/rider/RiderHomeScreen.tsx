@@ -8,11 +8,14 @@ import { useApp } from "@/context/AppContext";
 import { toggleRiderStatus } from "@/services/authService";
 import { subscribeToRideChannel } from "@/services/firebaseService";
 import { getApiErrorMessage } from "@/services/api";
-import { acceptRide, completeRide, rideHistory, startRide, watchRideHistory } from "@/services/rideService";
+import { acceptRide, cancelRide, completeRide, rideHistory, startRide, watchRideHistory } from "@/services/rideService";
 import { Ride } from "@/types";
 import { getCurrentCoordinates } from "@/utils/location";
 import { RideMap } from "@/components/RideMap";
 import { AppMark } from "@/components/AppMark";
+import * as DocumentPicker from "expo-document-picker";
+import { listRiderDocuments, RiderDocument, uploadRiderDocument } from "@/services/authService";
+import { reverseGeocode } from "@/services/geocoding";
 
 const ACTIVE_RIDE_STATUSES: Ride["status"][] = ["requested", "accepted", "ongoing"];
 
@@ -29,6 +32,10 @@ export const RiderHomeScreen = () => {
   const [busy, setBusy] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
+  const [documents, setDocuments] = useState<RiderDocument[]>([]);
+  const [uploadingKind, setUploadingKind] = useState<RiderDocument["kind"] | null>(null);
+  const [pickupLabel, setPickupLabel] = useState("");
+  const [destinationLabel, setDestinationLabel] = useState("");
 
   const riderName = session?.user.phone_number ?? "Rider";
   const customerPhone = incomingRide?.user?.phone_number;
@@ -99,7 +106,45 @@ export const RiderHomeScreen = () => {
     loadHistory().catch(() => undefined);
   }, []);
 
+  const loadDocuments = async () => {
+    try { setDocuments(await listRiderDocuments()); } catch { setErrorMessage("Could not load document review status."); }
+  };
+  useEffect(() => { loadDocuments(); }, []);
+
+  useEffect(() => {
+    if (!incomingRide) { setPickupLabel(""); setDestinationLabel(""); return; }
+    let current = true;
+    Promise.all([
+      reverseGeocode({ latitude: incomingRide.pickup_lat, longitude: incomingRide.pickup_lng }),
+      reverseGeocode({ latitude: incomingRide.destination_lat, longitude: incomingRide.destination_lng })
+    ]).then(([pickup, destination]) => {
+      if (current) { setPickupLabel(pickup); setDestinationLabel(destination); }
+    }).catch(() => {
+      if (current) {
+        setPickupLabel(`${incomingRide.pickup_lat.toFixed(5)}, ${incomingRide.pickup_lng.toFixed(5)}`);
+        setDestinationLabel(`${incomingRide.destination_lat.toFixed(5)}, ${incomingRide.destination_lng.toFixed(5)}`);
+      }
+    });
+    return () => { current = false; };
+  }, [incomingRide?.id, incomingRide?.pickup_lat, incomingRide?.pickup_lng, incomingRide?.destination_lat, incomingRide?.destination_lng]);
+
+  const submitDocument = async (kind: RiderDocument["kind"]) => {
+    const result = await DocumentPicker.getDocumentAsync({ type: ["image/*", "application/pdf"], copyToCacheDirectory: true });
+    if (result.canceled || !result.assets[0]) return;
+    setUploadingKind(kind);
+    try {
+      await uploadRiderDocument(kind, { uri: result.assets[0].uri, name: result.assets[0].name, mimeType: result.assets[0].mimeType ?? undefined });
+      await loadDocuments();
+      setErrorMessage("");
+    } catch (error) { setErrorMessage(getApiErrorMessage(error, "Document upload failed. Please try again.")); }
+    finally { setUploadingKind(null); }
+  };
+
   const syncAvailability = async (nextStatus: boolean) => {
+    if (nextStatus && !session?.user.rider_profile?.is_verified) {
+      setErrorMessage("Your account is awaiting admin verification. You can go online after approval.");
+      return;
+    }
     setBusy(true);
     setErrorMessage("");
     try {
@@ -214,6 +259,23 @@ export const RiderHomeScreen = () => {
 
       <Banner message={errorMessage} variant="error" />
 
+      {!session?.user.rider_profile?.is_verified ? (
+        <View className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+          <Text className="font-bold text-amber-900">Verification pending</Text>
+          <Text className="mt-1 text-sm leading-5 text-amber-800">An admin must verify your rider details before you can go online and receive trips.</Text>
+        </View>
+      ) : null}
+
+      <View className="mb-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+        <Text className="text-lg font-bold text-slate-900">Verification documents</Text>
+        <Text className="mb-3 mt-1 text-sm leading-5 text-slate-500">Upload a clear photo or PDF. Admin review notes appear here.</Text>
+        {(["identity", "bike"] as const).map((kind) => {
+          const doc = documents.find((item) => item.kind === kind);
+          const label = kind === "identity" ? "Identity document" : "Bike registration";
+          return <View key={kind} className="mb-3 rounded-2xl bg-slate-50 p-4"><View className="flex-row items-center justify-between"><View className="flex-1 pr-2"><Text className="font-semibold text-slate-900">{label}</Text><Text className={`mt-1 text-xs font-semibold capitalize ${doc?.status === "approved" ? "text-emerald-700" : doc?.status === "rejected" ? "text-rose-700" : "text-amber-700"}`}>{doc?.status ?? "Not submitted"}</Text></View><Button title={uploadingKind === kind ? "Uploading…" : doc?.status === "rejected" ? "Resubmit" : doc ? "Replace" : "Upload"} variant="ghost" disabled={Boolean(uploadingKind)} loading={uploadingKind === kind} onPress={() => submitDocument(kind)} /></View>{doc?.review_notes ? <Text className="mt-2 text-sm text-rose-800">Admin note: {doc.review_notes}</Text> : null}</View>;
+        })}
+      </View>
+
       <View className="mb-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
         <Text className="mb-3 text-lg font-bold text-slate-900">Ride availability</Text>
         <View className="flex-row items-center justify-between gap-4">
@@ -223,7 +285,7 @@ export const RiderHomeScreen = () => {
               Bike number: {session?.user.rider_profile?.bike_number ?? "Not provided"}
             </Text>
           </View>
-          <Switch value={isOnline} onValueChange={syncAvailability} disabled={busy} />
+          <Switch value={isOnline} onValueChange={syncAvailability} disabled={busy || !session?.user.rider_profile?.is_verified} />
         </View>
       </View>
 
@@ -242,8 +304,10 @@ export const RiderHomeScreen = () => {
             <View className="rounded-2xl bg-slate-50 p-4">
               <Text className="text-xs font-semibold uppercase tracking-widest text-brand-700">Ride #{incomingRide.id}</Text>
               <Text className="mt-1 text-xl font-bold capitalize text-slate-900">{incomingRide.status}</Text>
-              <Text className="mt-3 text-sm text-slate-700">Pickup · {incomingRide.pickup_lat.toFixed(5)}, {incomingRide.pickup_lng.toFixed(5)}</Text>
-              <Text className="mt-1 text-sm text-slate-700">Drop-off · {incomingRide.destination_lat.toFixed(5)}, {incomingRide.destination_lng.toFixed(5)}</Text>
+              <Text className="mt-3 text-xs font-bold uppercase tracking-wider text-slate-500">Pickup</Text>
+              <Text className="mt-1 text-sm leading-5 text-slate-800">{pickupLabel || "Finding pickup address…"}</Text>
+              <Text className="mt-3 text-xs font-bold uppercase tracking-wider text-slate-500">Drop-off</Text>
+              <Text className="mt-1 text-sm leading-5 text-slate-800">{destinationLabel || "Finding destination address…"}</Text>
               <Text className="mt-3 text-sm font-medium text-slate-800">₦{incomingRide.fare} · {incomingRide.distance_km.toFixed(2)} km</Text>
               {incomingRide.user ? <Text className="mt-1 text-sm text-slate-600">Customer · {incomingRide.user.phone_number}</Text> : null}
             </View>
@@ -253,9 +317,13 @@ export const RiderHomeScreen = () => {
                 <View className="flex-1"><Button title="Text customer" variant="ghost" onPress={() => Linking.openURL(`sms:${customerPhone}`)} /></View>
               </View>
             ) : null}
+            <View className="mt-3"><Button title="Open directions" variant="ghost" onPress={() => Linking.openURL(`https://www.google.com/maps/dir/?api=1&origin=${incomingRide.pickup_lat},${incomingRide.pickup_lng}&destination=${incomingRide.destination_lat},${incomingRide.destination_lng}&travelmode=driving`)} /></View>
             <View className="mt-4 gap-3">
               {incomingRide.status === "requested" ? (
                 <Button title="Accept ride" onPress={handleAcceptRide} loading={busy} />
+              ) : null}
+              {incomingRide.status === "requested" || incomingRide.status === "accepted" ? (
+                <Button title="Decline ride" variant="ghost" onPress={async () => { setBusy(true); try { await cancelRide(incomingRide.id, "Rider declined the ride"); setIncomingRide(null); await loadHistory(true); } catch (error) { setErrorMessage(getApiErrorMessage(error, "Could not decline this ride.")); } finally { setBusy(false); } }} loading={busy} />
               ) : null}
               {incomingRide.status === "accepted" ? (
                 <Button title="Start ride" onPress={handleStartRide} loading={busy} />

@@ -1,7 +1,7 @@
 from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
-from .models import RiderProfile
+from .models import RiderProfile, RiderVerificationDocument
 
 
 User = get_user_model()
@@ -10,7 +10,7 @@ User = get_user_model()
 class RiderProfileSerializer(serializers.ModelSerializer):
     class Meta:
         model = RiderProfile
-        fields = ("is_online", "bike_number", "phone", "current_lat", "current_lng", "rating")
+        fields = ("is_online", "is_verified", "bike_number", "phone", "current_lat", "current_lng", "rating")
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -68,3 +68,10 @@ class RiderStatusSerializer(serializers.ModelSerializer):
     class Meta:
         model = RiderProfile
         fields = ("is_online", "current_lat", "current_lng")
+
+
+class RiderVerificationDocumentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = RiderVerificationDocument
+        fields = ("id", "kind", "file", "status", "review_notes", "uploaded_at", "reviewed_at")
+        read_only_fields = ("id", "status", "review_notes", "uploaded_at", "reviewed_at")

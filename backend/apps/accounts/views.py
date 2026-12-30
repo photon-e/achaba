@@ -2,6 +2,7 @@ import random
 
 from django.contrib.auth import get_user_model
 from rest_framework import generics, permissions, status
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.authtoken.models import Token
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -13,7 +14,9 @@ from .serializers import (
     RegisterSerializer,
     RiderStatusSerializer,
     UserSerializer,
+    RiderVerificationDocumentSerializer,
 )
+from .models import DevicePushToken, RiderVerificationDocument
 
 
 User = get_user_model()
@@ -94,7 +97,40 @@ class ToggleRiderStatusView(APIView):
             return Response({"detail": "Only riders can toggle status"}, status=status.HTTP_403_FORBIDDEN)
 
         profile = request.user.rider_profile
+        if request.data.get("is_online") is True and not profile.is_verified:
+            return Response({"detail": "Your rider account must be verified by an admin before going online."}, status=status.HTTP_403_FORBIDDEN)
         serializer = RiderStatusSerializer(profile, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response({"message": "Rider status updated", "profile": serializer.data})
+
+
+class RiderDocumentsView(generics.ListCreateAPIView):
+    serializer_class = RiderVerificationDocumentSerializer
+    parser_classes = [MultiPartParser, FormParser]
+
+    def get_queryset(self):
+        if self.request.user.role != User.Role.RIDER:
+            return RiderVerificationDocument.objects.none()
+        return RiderVerificationDocument.objects.filter(rider=self.request.user.rider_profile).order_by("kind", "-uploaded_at")
+
+    def perform_create(self, serializer):
+        if self.request.user.role != User.Role.RIDER:
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("Only riders can submit verification documents")
+        kind = serializer.validated_data["kind"]
+        RiderVerificationDocument.objects.filter(rider=self.request.user.rider_profile, kind=kind, status=RiderVerificationDocument.Status.PENDING).delete()
+        serializer.save(rider=self.request.user.rider_profile)
+
+
+class PushTokenView(APIView):
+    def post(self, request):
+        token = request.data.get("token", "")
+        if not isinstance(token, str) or not token.startswith("ExponentPushToken[") or len(token) > 255:
+            return Response({"token": ["Invalid Expo push token."]}, status=status.HTTP_400_BAD_REQUEST)
+        DevicePushToken.objects.update_or_create(token=token, defaults={"user": request.user})
+        return Response({"registered": True})
+
+    def delete(self, request):
+        DevicePushToken.objects.filter(user=request.user, token=request.data.get("token", "")).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
